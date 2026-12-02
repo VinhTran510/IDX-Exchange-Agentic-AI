@@ -124,7 +124,7 @@ test("mixed intent runs both agents in parallel and merges them under labelled s
   };
   const r = await orchestrate("Find me affordable homes in Pasadena and tell me whether prices are rising", idle, run);
   assert.deepEqual(started.sort(), ["market", "search"]);
-  assert.equal(r.text, "*Homes*\nsearch output\n\n*Market*\nmarket output");
+  assert.equal(r.text, "**Homes**\nsearch output\n\n**Market**\nmarket output");
   assert.deepEqual(r.agents, ["search", "market"]);
 });
 
@@ -138,8 +138,8 @@ test("every agent in a mixed query receives the user's whole message", async () 
 test("one failing agent never loses the other's answer", async () => {
   const { run } = fakeRunner({ market: new Error("db down"), search: "Filters: Pasadena" });
   const r = await orchestrate("Find me homes in Pasadena and are prices rising?", idle, run);
-  assert.match(r.text, /\*Homes\*\nFilters: Pasadena/);
-  assert.match(r.text, /\*Market\*\nMarket statistics are unavailable right now\./);
+  assert.match(r.text, /\*\*Homes\*\*\nFilters: Pasadena/);
+  assert.match(r.text, /\*\*Market\*\*\nMarket statistics are unavailable right now\./);
   assert.ok(!/db down/.test(r.text), "error details are never shown to the user");
 });
 

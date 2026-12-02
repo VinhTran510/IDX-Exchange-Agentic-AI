@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { classify, cliArgs, orchestrate, type AgentRunner } from "../../src/orchestrator.ts";
+import { FALLBACK_TEXT, formatForWhatsApp } from "../../src/whatsappFormat.ts";
 
 const run = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -60,8 +61,13 @@ function logRoute(agents: string[], reasons: string[]): void {
   }
 }
 
-const ctx = { activeSearch: activeSearch(), cities: loadCities() };
-const c = classify(message, ctx);
-logRoute(c.agents, c.reasons);
-const result = await orchestrate(message, ctx, runAgent);
-console.log(result.text);
+try {
+  const ctx = { activeSearch: activeSearch(), cities: loadCities() };
+  const c = classify(message, ctx);
+  logRoute(c.agents, c.reasons);
+  const result = await orchestrate(message, ctx, runAgent);
+  console.log(formatForWhatsApp(result.text));
+} catch {
+  // last resort: never let a crash or stack trace reach the chat
+  console.log(FALLBACK_TEXT);
+}

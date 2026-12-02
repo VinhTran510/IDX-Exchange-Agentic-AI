@@ -169,7 +169,7 @@ export async function orchestrate(message: string, ctx: RouteContext, run: Agent
   const sections = settled.map((s, i) => {
     const a = real[i];
     const body = s.status === "fulfilled" && s.value.trim() ? s.value.trim() : UNAVAILABLE[a];
-    return `*${SECTION_TITLE[a]}*\n${body}`;
+    return `**${SECTION_TITLE[a]}**\n${body}`;
   });
   return { text: sections.join("\n\n"), agents };
 }
