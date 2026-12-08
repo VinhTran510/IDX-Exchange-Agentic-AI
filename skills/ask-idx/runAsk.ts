@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { classify, cliArgs, orchestrate, type AgentRunner } from "../../src/orchestrator.ts";
+import { hasPendingDraft } from "../../src/emailDrafts.ts";
 import { FALLBACK_TEXT, formatForWhatsApp } from "../../src/whatsappFormat.ts";
 
 const run = promisify(execFile);
@@ -62,7 +63,7 @@ function logRoute(agents: string[], reasons: string[]): void {
 }
 
 try {
-  const ctx = { activeSearch: activeSearch(), cities: loadCities() };
+  const ctx = { activeSearch: activeSearch(), cities: loadCities(), pendingEmail: hasPendingDraft(join(ROOT, ".email"), Date.now()) };
   const c = classify(message, ctx);
   logRoute(c.agents, c.reasons);
   const result = await orchestrate(message, ctx, runAgent);

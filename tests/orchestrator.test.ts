@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classify, cliArgs, EMAIL_TEXT, HELP_TEXT, orchestrate, type AgentName, type AgentRunner } from "../src/orchestrator.ts";
+import { classify, cliArgs, HELP_TEXT, orchestrate, type AgentName, type AgentRunner } from "../src/orchestrator.ts";
 
 const cities = ["irvine", "pasadena", "san diego", "palm desert"];
 const idle = { activeSearch: false, cities };
@@ -156,12 +156,17 @@ test("out-of-scope messages get the help text and call no agent", async () => {
   assert.equal(calls.length, 0);
 });
 
-test("email is a registered stub: it declines and calls no agent", async () => {
+test("email goes to the email agent alone, never merged with other agents", async () => {
   const { run, calls } = fakeRunner();
   const r = await orchestrate("Email me the Irvine market summary", idle, run);
-  assert.equal(r.text, EMAIL_TEXT);
   assert.deepEqual(r.agents, ["email"]);
-  assert.equal(calls.length, 0);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].agent, "email");
+});
+
+test("approval phrases route to email even during an active search", () => {
+  assert.deepEqual(classify("approve 123456", { activeSearch: true }).agents, ["email"]);
+  assert.deepEqual(classify("cancel email", { activeSearch: true }).agents, ["email"]);
 });
 
 // ---- cliArgs -----------------------------------------------------------------------------------------------------
@@ -169,6 +174,7 @@ test("email is a registered stub: it declines and calls no agent", async () => {
 test("cliArgs maps each agent to its skill script and keeps the message as one argument", () => {
   assert.deepEqual(cliArgs("market", "what's the market like in Irvine?"), { script: "market-stats/runMarket.ts", args: ["what's the market like in Irvine?"] });
   assert.equal(cliArgs("recommend", "more like #2").script, "similar-listings/runSimilar.ts");
+  assert.equal(cliArgs("email", "approve 123456").script, "email-agent/runEmail.ts");
   assert.equal(cliArgs("knowledge", "What does DOM mean?").script, "rag-answer/runRag.ts");
   assert.deepEqual(cliArgs("search", "Show me more"), { script: "property-search/runSearch.ts", args: ["--more"] });
 });

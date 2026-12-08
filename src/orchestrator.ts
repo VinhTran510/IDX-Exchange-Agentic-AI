@@ -7,6 +7,8 @@ export type AgentName = "search" | "market" | "recommend" | "knowledge" | "email
 export interface RouteContext {
   /** True when this chat has a search in progress (so a short reply like "under 1.2M" belongs to it). */
   activeSearch: boolean;
+  /** True while an email draft is waiting for approval, so "yes" / "send it" reach the email agent (which never sends on them). */
+  pendingEmail?: boolean;
   /** Lowercase city names the data knows about. Used to tell "what is DOM" from "what is DOM in Irvine". */
   cities?: string[];
 }
@@ -22,6 +24,8 @@ export interface Classification {
  */
 export const PAGING =
   /\b(?:show|see|give|get|load)(?: me)?(?: some)?(?: more)(?: results| listings| homes| options)?(?: please)?\s*[.!?]*\s*$|^\s*(?:more|next)(?: please)?\s*[.!?]*\s*$|\bnext page\b|\bmore results\b/i;
+
+import { APPROVE as EMAIL_APPROVE, CANCEL as EMAIL_CANCEL, CONFIRM_WORDS as EMAIL_CONFIRM } from "./emailPhrases.ts";
 
 const HOUSING = "(?:homes?|houses?|condos?|condominiums?|townhomes?|townhouses?|properties|property|listings?|apartments?|places?|duplexes|duplex)";
 
@@ -72,6 +76,8 @@ export function classify(message: string, ctx: RouteContext): Classification {
   const hit = (label: string) => reasons.push(label);
 
   if (!lower) return { agents: [], reasons: ["empty"] };
+  if (EMAIL_APPROVE.test(message) || EMAIL_CANCEL.test(message)) return { agents: ["email"], reasons: ["email-approval-phrase"] };
+  if (ctx.pendingEmail && EMAIL_CONFIRM.test(message)) return { agents: ["email"], reasons: ["email-pending-confirm"] };
   if (EMAIL.test(lower)) return { agents: ["email"], reasons: ["email"] };
 
   // A place is a known city, a ZIP code, or (when no city list is available) a capitalized name after "in": "in Pasadena".
@@ -125,7 +131,6 @@ export function classify(message: string, ctx: RouteContext): Classification {
 
 export const HELP_TEXT =
   "I can help with California real estate: finding homes (for example '3 bed condos in Irvine under $1.5M'), market statistics ('What's the market like in Irvine?'), homes similar to one you liked ('more like #2'), and definitions ('What does DOM mean?').";
-export const EMAIL_TEXT = "Email drafting is not available yet. For now I can show listings or market statistics right here in the chat.";
 
 const SECTION_TITLE: Record<AgentName, string> = {
   search: "Homes",
@@ -139,11 +144,11 @@ const UNAVAILABLE: Record<AgentName, string> = {
   recommend: "Similar-home suggestions are unavailable right now.",
   market: "Market statistics are unavailable right now.",
   knowledge: "Definitions are unavailable right now.",
-  email: "",
+  email: "Email is unavailable right now. Nothing was sent.",
 };
 
 /** Runs one specialist and returns its text. Injected so tests need no database or network. */
-export type AgentRunner = (agent: Exclude<AgentName, "email">, message: string) => Promise<string>;
+export type AgentRunner = (agent: AgentName, message: string) => Promise<string>;
 
 export interface Orchestration {
   text: string;
@@ -153,9 +158,8 @@ export interface Orchestration {
 export async function orchestrate(message: string, ctx: RouteContext, run: AgentRunner): Promise<Orchestration> {
   const { agents } = classify(message, ctx);
   if (agents.length === 0) return { text: HELP_TEXT, agents };
-  if (agents.includes("email")) return { text: EMAIL_TEXT, agents };
-
-  const real = agents as Exclude<AgentName, "email">[];
+  // Email is never combined with other agents: a draft or an approval is its own, single step.
+  const real = agents.includes("email") ? (["email"] as AgentName[]) : agents;
   if (real.length === 1) {
     try {
       return { text: (await run(real[0], message)).trim() || UNAVAILABLE[real[0]], agents };
@@ -178,7 +182,7 @@ export async function orchestrate(message: string, ctx: RouteContext, run: Agent
  * Command-line arguments for each specialist's existing skill script. The message is a single argv element and is
  * never put through a shell. Leading dashes are removed so a message can never be read as a flag like --sold.
  */
-export function cliArgs(agent: Exclude<AgentName, "email">, message: string): { script: string; args: string[] } {
+export function cliArgs(agent: AgentName, message: string): { script: string; args: string[] } {
   const safe = message.replace(/\s+/g, " ").replace(/^[\s-]+/, "").slice(0, 500);
   switch (agent) {
     case "search":
@@ -191,5 +195,7 @@ export function cliArgs(agent: Exclude<AgentName, "email">, message: string): { 
       return { script: "similar-listings/runSimilar.ts", args: [safe] };
     case "knowledge":
       return { script: "rag-answer/runRag.ts", args: [safe] };
+    case "email":
+      return { script: "email-agent/runEmail.ts", args: [safe] };
   }
 }
