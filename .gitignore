@@ -7,7 +7,7 @@ build/
 coverage/
 *.log
 .DS_Store
-.claude/settings.local.json
+.claude
 node_modules/
 skills/property-query-parser/cities.txt
 .env.*
@@ -16,5 +16,4 @@ skills/property-query-parser/cities.txt
 
 knowledge/
 .email/
-docs/demo-script.md
 private
